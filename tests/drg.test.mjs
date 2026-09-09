@@ -43,3 +43,36 @@ test('unsupported characters and duplicate reference codes are rejected', () => 
   const rows = analyze(inputs(), defaults).rows.full;
   assert.throws(()=>parseSKV(encode1252(serialize([rows[0],rows[0]], defaults))), /dubbel kod/);
 });
+
+test('fractional prices round to whole kronor and retain original source values', () => {
+  for (const [price,expected] of [[334229.76,'334230'],[207498.24,'207498'],[100.5,'101'],[100,'100']]) {
+    const data=inputs();
+    data.main.book.Sheets['Full 2025'].B2.v=price;
+    const result=analyze(data,defaults);
+    assert.deepEqual(result.issues,[]);
+    assert.equal(result.rows.full[0].fields[6],expected);
+    assert.equal(result.rows.full[0].refs.price.value,price);
+    assert.deepEqual(result.counts.full,{read:2,valid:2,rejected:0});
+  }
+});
+
+test('invalid rows do not create false differences between source code sets', () => {
+  const data=inputs();
+  data.main.book.Sheets['Full 2025'].B2.v=-1;
+  const result=analyze(data,defaults);
+  assert.deepEqual(result.counts.full,{read:2,valid:1,rejected:1});
+  assert.ok(!result.notes.some(n=>n.includes('annat kodurval')));
+});
+
+test('reads all 1468 source codes without a print-page or preview limit', () => {
+  const codes=Array.from({length:1468},(_,i)=>`${String.fromCharCode(65+Math.floor(i/100))}${String(i%100).padStart(2,'0')}A`);
+  const header=['DRG','Pris','Vikt','Vårdtidsgräns','Kostnadsgräns'];
+  const prices=[header,...codes.map(code=>[code,334229.76,1,7,500])];
+  const data={main:book({'Full 2025':prices,'35 2025':prices}),eye:book({'Eye 2025':prices}),text:book({'Text 2025':[['DRG','Text','Öppen/Sluten'],...codes.map(code=>[code,'Benämning','Slutenvård'])]}),fullSheet:'Full 2025',reducedSheet:'35 2025',eyeSheet:'Eye 2025',textSheet:'Text 2025'};
+  const result=analyze(data,defaults);
+  assert.deepEqual(result.issues,[]);
+  for(const id of ['full','reduced','eye']) {
+    assert.equal(result.rows[id].length,1468);
+    assert.equal(parseSKV(encode1252(serialize(result.rows[id],defaults))).size,1468);
+  }
+});
