@@ -12,7 +12,7 @@ jobs:
       - name: Check production HTTP server
         run: |
           docker run -d --name drg-test -p 127.0.0.1:8085:80 drg-grouper:test
-          curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8085/healthz
+          curl --fail --retry 10 --retry-all-errors --retry-delay 1 --max-time 3 http://127.0.0.1:8085/healthz
           curl --fail http://127.0.0.1:8085/
       - name: Container logs
         if: always()
