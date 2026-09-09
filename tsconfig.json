@@ -27,8 +27,8 @@
     }
   },
   "include": [
-    "app/main.tsx",
-    "vite.static.config.ts"
+    "resources/js/app.tsx",
+    "vite.config.ts"
   ],
   "exclude": [
     "node_modules"

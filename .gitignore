@@ -40,3 +40,10 @@ next-env.d.ts
 /dist-static/
 *.tsbuildinfo
 /.openai/
+
+/vendor/
+/public/build/
+/public/hot
+/.phpunit.cache/
+.phpunit.result.cache
+!.env.example

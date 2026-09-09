@@ -1,8 +1,0 @@
-node_modules
-.git
-.openai
-dist-static
-*.tsbuildinfo
-.env*
-work
-outputs

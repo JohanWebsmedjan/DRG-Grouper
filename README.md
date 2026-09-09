@@ -1,69 +1,99 @@
-# DRG-Grouper
+# DRG-Grouper · Laravel
 
-Svenskt importverktyg för att läsa DRG-prislistor och DRG-texter, granska regler och exportera tre SKV-versioner till COSMIC: 100 %, 35 % och privata ögonkliniker.
+Importverktyg för COSMIC med Laravel 13 och React. Körs på Contabo via PHP-FPM och Nginx eller Apache, utan Docker. Ingen Node-server, köarbetare eller databas behövs i drift.
 
-Appen skapar importfiler från befintliga DRG-koder. Den grupperar inte patientfall från diagnoser och åtgärder.
+Appen läser befintliga DRG-prislistor och DRG-texter och skapar SKV-filer för 100 %, 35 % och privata ögonkliniker. Den grupperar inte patientfall från diagnoser och åtgärder.
 
-## Användning
+## Krav
 
-1. Öppna den adress som konfigurerats på Contabo.
-2. Välj ordinarie Excel-prislista, ögonprislista och DRG-textlista.
-3. Kontrollera årgång, valda flikar, konton och avrundningsregler.
-4. Granska raderna och jämför vid behov med befintliga SKV-filer.
-5. Bekräfta granskningen och spara respektive SKV-fil.
+- PHP 8.3 eller senare och Composer 2.
+- PHP-tilläggen i [Laravels driftkrav](https://laravel.com/docs/13.x/deployment#server-requirements), bland annat cURL, DOM, Fileinfo, Mbstring, OpenSSL, PDO och XML. Zip underlättar Composer-installationen.
+- Nginx med PHP-FPM eller Apache med PHP och mod_rewrite.
+- Node.js 24 och pnpm 11.19.0 behövs bara när JavaScript/CSS byggs.
 
-Excel måste ha sparat aktuella formelresultat. Appen läser resultaten men kör inte Excel-makron eller räknar om Excel-formler. Exporten använder Windows-1252, semikolon och vald radslutsvariant. Fel i underlaget blockerar export.
+## Installera på Contabo
 
-## Drift på Contabo med Docker Compose
-
-Förutsätter en Linux-server med Git, Docker Engine och Docker Compose-plugin. Kör följande **på Contabo-servern**, inte på användarnas datorer:
+Kör i serverns projektkatalog. För ett nytt checkout:
 
 ```sh
 git clone https://github.com/JohanWebsmedjan/DRG-Grouper.git
 cd DRG-Grouper
-docker compose up -d --build
-docker compose ps
-curl --fail http://127.0.0.1:8085/healthz
+composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
+cp .env.example .env
+php artisan key:generate --force
 ```
 
-Anslut serverns befintliga reverse proxy till `http://127.0.0.1:8085` och konfigurera önskad domän och HTTPS där. Porten binds endast på Contabo-serverns loopback-adress för att kunna användas bakom den proxyn. Om proxyn själv kör i Docker behöver den i stället nå tjänsten `drg-grouper:80` via ett gemensamt Docker-nätverk.
+För ett befintligt checkout används `git pull --ff-only`. Skapa `.env` bara om filen saknas; bevara befintlig APP_KEY vid uppdateringar.
 
-Exempel för en befintlig Nginx-proxy, inuti domänens HTTPS-serverblock:
+Redigera `.env`: ange rätt HTTPS-adress i `APP_URL`, behåll `APP_ENV=production` och `APP_DEBUG=false`. Standardinställningarna använder filbaserade sessioner och cache. Ingen databas behöver skapas eller migreras.
 
-```nginx
-location / {
-    proxy_pass http://127.0.0.1:8085;
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-Proto $scheme;
-}
+Bygg frontend:
+
+```sh
+npm install --global pnpm@11.19.0
+pnpm install --frozen-lockfile
+pnpm build
+php artisan optimize
 ```
 
-Använd en egen domän eller subdomän med appen på `/`. Inga serveruppgifter eller domännamn är hårdkodade. Appen har ingen egen inloggning; använd befintligt åtkomstskydd i proxyn om åtkomst ska begränsas.
+Peka domänens **dokumentrot på projektets `public/`**, exempelvis `/var/www/DRG-Grouper/public`. Projektroten ska inte vara dokumentrot. Ge PHP-FPM-användaren skrivrättigheter till `storage/` och `bootstrap/cache/` enligt serverns befintliga användar- och gruppupplägg.
 
-Uppdatering:
+- **Nginx:** använd direktiven i `deploy/nginx.conf` i domänens HTTPS-serverblock. Anpassa sökvägen och PHP-FPM-socketen, exempelvis `php8.3-fpm.sock` eller `php8.4-fpm.sock`.
+- **Apache/kontrollpanel:** välj PHP 8.3+ och dokumentrot `public/`. Aktivera mod_rewrite och tillåt projektets `public/.htaccess` genom `AllowOverride All` för katalogen.
+- Domän och HTTPS-certifikat hanteras i serverns befintliga webbserver eller kontrollpanel.
+- Om HTTPS avslutas i en separat proxy måste Laravel konfigureras att lita på just den proxyn enligt [Laravel-dokumentationen](https://laravel.com/docs/13.x/requests#configuring-trusted-proxies).
+
+Besök domänen. Kontrolladressen `/up` ska returnera HTTP 200.
+
+Kör inte `php artisan serve` eller `pnpm dev` i produktion. Webbservern kör Laravel via PHP; färdig JavaScript och CSS levereras från `public/build/`.
+
+## Uppdatera
 
 ```sh
 git pull --ff-only
-docker compose up -d --build
+composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
+pnpm install --frozen-lockfile
+pnpm build
+php artisan optimize
 ```
 
-## Alternativ: befintlig webbserver
+Bevara `.env` och `storage/`. Om PHP-FPM använder OPcache utan tidskontroll, ladda om aktuell PHP-FPM-tjänst efter uppdateringen.
 
-Bygg på servern eller i CI med Node.js 24 och pnpm 11.19.0:
+## Användning
+
+1. Välj ordinarie Excel-prislista, ögonprislista och DRG-textlista.
+2. Kontrollera årgång, flikar, konton och avrundningsregler.
+3. Granska raderna och jämför vid behov med befintliga SKV-filer.
+4. Bekräfta granskningen och spara respektive SKV-fil.
+
+Excel måste ha sparat aktuella formelresultat. Appen kör inte makron och räknar inte om Excel-formler. Exporten använder Windows-1252, semikolon och vald radslutsvariant. Fel i underlaget blockerar export.
+
+## Data och åtkomst
+
+Filbearbetningen sker i användarens webbläsare. Excel- och SKV-filer laddas inte upp till Laravel och sparas inte på servern. Omladdning tömmer det inlästa arbetsmaterialet. Appen har ingen egen inloggning; använd serverns befintliga åtkomstskydd om åtkomsten ska begränsas.
+
+Verkliga prislistor och referensfiler ingår inte i repot.
+
+## Testa utan lokal webbserver
+
+Installera Composer-beroenden inklusive utvecklingspaket och skapa en lokal `.env` med APP_KEY. Därefter:
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm typecheck
 pnpm test
 pnpm build
+php artisan test
 ```
 
-Publicera **innehållet i `dist-static/`** i webbserverns dokumentrot. Källkodens `index.html` kan inte öppnas direkt som en fil. Ingen Node.js-process behövs i produktion efter bygget.
+DRG-testerna kontrollerar exportregler, avrundning, teckenkodning och felaktigt underlag med syntetiska Excel-filer. Laravel-testerna kontrollerar att sidan laddar de byggda tillgångarna, att hälsokontrollen fungerar och att okända rutter inte exponeras. Testerna anropar Laravel direkt utan att starta en lyssnande webbserver.
 
-## Teknik och data
+GitHub Actions kör kontrollerna på PHP 8.3 och 8.4. Produktionsimport ska även kontrolleras mot verksamhetens godkända referensfiler.
 
-React, TypeScript, Vite och SheetJS. Contabo levererar statiska filer; inlästa Excel- och SKV-filer bearbetas i användarens webbläsare och laddas inte upp till servern. Ingen databas behövs. Omladdning tömmer det inlästa arbetsmaterialet.
+## Kodstruktur
 
-## Kontroll och begränsningar
-
-`pnpm test` kör syntetiska tester för export, avrundning, teckenkodning och felaktigt underlag. Produktionsbygget körs med `pnpm build`. Verkliga prislistor, referensfiler och personliga sökvägar ingår inte i repot. Kontrollera exporter mot verksamhetens godkända referensfiler före produktionsimport. Docker-konfigurationen behöver också verifieras på målservern.
+- `routes/web.php` och `resources/views/drg.blade.php`: Laravel-sida.
+- `resources/js/` och `resources/css/`: React-gränssnitt och stil.
+- `lib/drg.mjs`: DRG-regler och SKV-export.
+- `public/build/`: genereras av Vite, ska finnas på servern.
+- `composer.lock` och `pnpm-lock.yaml`: låsta beroenden för reproducerbar installation.
