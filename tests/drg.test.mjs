@@ -77,21 +77,27 @@ test('reads all 1468 source codes without a print-page or preview limit', () => 
   }
 });
 
-test('missing terminology uses each price list text and care with traceable source', () => {
+test('only an existing code with empty text uses price text; care stays authoritative', () => {
   const data=inputs();
-  const prices=(name,care)=>[['DRG','Pris','Vikt','Vårdtidsgräns','Kostnadsgräns','DRG-korttexten','Typ'],['C12O',123.5,1,7,500,name,care]];
-  data.main=book({'Full 2025':prices('Ordinarie text','ÖV'),'35 2025':prices('Reducerad text','ÖV')});
-  data.eye=book({'Eye 2025':prices('Ögontext','SV')});
-  const result=analyze(data,defaults);
-  assert.deepEqual(result.issues,[]);
-  for(const [id,name,account] of [['full','Ordinarie text','31111'],['reduced','Reducerad text','31111'],['eye','Ögontext','31311']]) {
-    const row=result.rows[id][0];
-    assert.equal(row.fields[1],name);
-    assert.equal(row.fields[10],account);
-    assert.equal(row.refs.text.cell,'F2');
-    assert.equal(row.refs.care.cell,'G2');
-    assert.ok(row.reasons.some(r=>r.includes('saknas i DRG-textlistan')));
+  const prices=name=>[['DRG','Pris','Vikt','Vårdtidsgräns','Kostnadsgräns','DRG-korttexten','Typ'],['C12O',123.5,1,7,500,name,'SV']];
+  data.main=book({'Full 2025':prices('Ordinarie text'),'35 2025':prices('Reducerad text')});
+  data.eye=book({'Eye 2025':prices('Ögontext')});
+  assert.ok(analyze(data,defaults).issues.some(r=>r.includes('justeras manuellt')));
+  for(const empty of [null,'','   ']) {
+    data.text=book({'Text 2025':[['DRG','Text','Öppen/Sluten'],['C12O',empty,'Öppenvård']]});
+    const result=analyze(data,defaults);
+    assert.deepEqual(result.issues,[]);
+    for(const [id,name] of [['full','Ordinarie text'],['reduced','Reducerad text'],['eye','Ögontext']]) {
+      const row=result.rows[id][0];
+      assert.equal(row.fields[1],name);
+      assert.equal(row.fields[10],'31111');
+      assert.equal(row.refs.text.cell,'F2');
+      assert.equal(row.refs.care.sheet,'Text 2025');
+      assert.ok(row.reasons.some(r=>r.includes('Benämningen är tom')));
+    }
   }
-  data.eye.book.Sheets['Eye 2025'].G2.v='okänd';
-  assert.ok(analyze(data,defaults).issues.some(r=>r.includes('prislistans vårdform')));
+  data.text.book.Sheets['Text 2025'].B2.v='Officiell text';
+  assert.equal(analyze(data,defaults).rows.eye[0].name,'Officiell text');
+  data.text.book.Sheets['Text 2025'].C2.v='okänd';
+  assert.ok(analyze(data,defaults).issues.some(r=>r.includes('Öppen/Sluten')));
 });
