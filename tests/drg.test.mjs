@@ -76,3 +76,22 @@ test('reads all 1468 source codes without a print-page or preview limit', () => 
     assert.equal(parseSKV(encode1252(serialize(result.rows[id],defaults))).size,1468);
   }
 });
+
+test('missing terminology uses each price list text and care with traceable source', () => {
+  const data=inputs();
+  const prices=(name,care)=>[['DRG','Pris','Vikt','Vårdtidsgräns','Kostnadsgräns','DRG-korttexten','Typ'],['C12O',123.5,1,7,500,name,care]];
+  data.main=book({'Full 2025':prices('Ordinarie text','ÖV'),'35 2025':prices('Reducerad text','ÖV')});
+  data.eye=book({'Eye 2025':prices('Ögontext','SV')});
+  const result=analyze(data,defaults);
+  assert.deepEqual(result.issues,[]);
+  for(const [id,name,account] of [['full','Ordinarie text','31111'],['reduced','Reducerad text','31111'],['eye','Ögontext','31311']]) {
+    const row=result.rows[id][0];
+    assert.equal(row.fields[1],name);
+    assert.equal(row.fields[10],account);
+    assert.equal(row.refs.text.cell,'F2');
+    assert.equal(row.refs.care.cell,'G2');
+    assert.ok(row.reasons.some(r=>r.includes('saknas i DRG-textlistan')));
+  }
+  data.eye.book.Sheets['Eye 2025'].G2.v='okänd';
+  assert.ok(analyze(data,defaults).issues.some(r=>r.includes('prislistans vårdform')));
+});
