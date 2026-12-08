@@ -64,12 +64,12 @@ Bevara `.env` och `storage/`. Om PHP-FPM använder OPcache utan tidskontroll, la
 ### DRG-prislistor → SKV
 
 1. Välj ordinarie prislista (flikar för 100 % och 35 %), ögonprislistan och Socialstyrelsens prospektiva klinikvikter (somatik) för året.
-2. Lägg vid behov till Socialstyrelsens DRG-texter (fullständiga namn). Lägg till klinikvikterna för psykiatri och välj prisfliken för psykiatri om en psykiatri-SKV behövs.
+2. Lägg vid behov till Socialstyrelsens DRG-texter (fullständiga namn). Lägg till klinikvikterna för psykiatri när prislistan hämtar någon kod från psykiatrins viktlista (2027: T30N). Välj även en prisflik där om en egen psykiatri-SKV behövs.
 3. Kontrollera årgång, flikar, konton och avrundningsregler.
 4. Granska raderna och jämför vid behov med befintliga SKV-filer.
 5. Bekräfta granskningen och spara respektive SKV-fil.
 
-Samma princip som det gamla makrot i `drgCOSMICfiler_XMLoSKV.xlsm`. Socialstyrelsens klinikvikter styr kodurval, vikt, ytterfallsgränser och vårdform (SV/OV → konto). Priset läses färdigt ur prislistans kolumn Pris och räknas inte om. Om prislistan har en Vikt-kolumn måste den stämma med Socialstyrelsens vikt, annars stoppas exporten. En viktad kod som saknar pris stoppar också exporten. Koder som Socialstyrelsen inte ger någon vikt får 0. Benämningen är det fullständiga DRG-namnet från Socialstyrelsens DRG-texter. Saknas filen för året, eller koden i den, används klinikvikternas DRG-korttext.
+Samma princip som det gamla makrot i `drgCOSMICfiler_XMLoSKV.xlsm`. Socialstyrelsens klinikvikter styr kodurval, vikt, ytterfallsgränser och vårdform (SV/OV → konto). Priset läses färdigt ur prislistans kolumn Pris och räknas inte om. Om prislistan har en Vikt-kolumn måste den stämma med Socialstyrelsens vikt, annars stoppas exporten. En viktad kod som saknar pris stoppar också exporten. Koder som Socialstyrelsen inte ger någon vikt får 0, även när priscellen är tom. Har prislistan medvetet tagit en kod från psykiatrins viktlista godtas det bara om vikten stämmer exakt med psykiatrins klinikvikter; då hämtas också gränserna därifrån. Benämningen är det fullständiga DRG-namnet från Socialstyrelsens DRG-texter. Saknas filen för året, eller koden i den, används klinikvikternas DRG-korttext.
 
 Excel måste ha sparat aktuella formelresultat. Appen kör inte makron och räknar inte om Excel-formler. Exporten använder Windows-1252, semikolon och vald radslutsvariant. Fel i underlaget blockerar export.
 
@@ -79,6 +79,11 @@ Excel måste ha sparat aktuella formelresultat. Appen kör inte makron och räkn
 2. Ange året ändringarna gäller från. Nya koder får alltid giltig från 1 januari det året och aldrig tidigare. Inaktiverade koder får giltig till 31 december året innan.
 3. Granska nya, inaktiverade och ändrade titlar. Kapitel, kategorier och grupper utan registrerbar kod hoppas över men kan väljas in manuellt.
 4. Bekräfta granskningen och spara `ICD10_Terminology.xml` respektive `KVÅ_Terminology.xml` (ISO-8859-1, CRLF).
+
+### Att kontrollera senare
+
+- DRG-korttexten från klinikvikterna, som används när fullständigt namn saknas, slutar ofta på K, U eller O (komplicerat, okomplicerat, öppenvård), till exempel ”Stor op för högt ögontryck O”. Den skrivs i dag som Socialstyrelsen har den. Bestäm om bokstaven ska tas bort eller skrivas ut.
+- Prislistan 2027 har 8 vikter med fyra decimaler (till exempel A08A 11,0415). Med standardregeln tre decimaler skrivs de som 11,042. Välj fyra decimaler under Regler om COSMIC ska få samma vikt som prislistan.
 
 ## Data och åtkomst
 

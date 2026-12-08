@@ -127,7 +127,7 @@ test('optional psychiatry export uses psychiatry clinic weights and its own pric
   data.psych=sos([['SV','A01A','19','Kort',2.469,400000,27,'KPP'],['OV','A02A','19','Kort O',0.05,10647,null,'KPP']],'Psykiatri');
   data.psychSheet='Blad1';
   assert.equal(analyze(inputs(),defaults).rows.psych,undefined);
-  assert.ok(analyze(data,defaults).issues.some(x=>x.includes('välj både')));
+  assert.equal(analyze(data,defaults).rows.psych,undefined);
   data.psychPriceSheet='Psyk 2025';
   const result=analyze(data,defaults);
   assert.deepEqual(result.issues,[]);
@@ -139,4 +139,28 @@ test('optional psychiatry export uses psychiatry clinic weights and its own pric
   // Fel prisflik (somatikvikter) upptäcks via viktkontrollen
   data.psychPriceSheet='Full 2025';
   assert.ok(analyze(data,defaults).issues.some(x=>x.startsWith('Psykiatri · A01A')&&x.includes('stämmer inte')));
+});
+
+test('a code the price list takes from the psychiatry weight list (T30N) uses psychiatry weight and limits', () => {
+  const data=inputs();
+  data.main.book.Sheets['Full 2025'].C2.v=2.469;
+  assert.ok(analyze(data,defaults).issues.some(x=>x.startsWith('100 % · A01A')&&x.includes('läs in psykiatrins klinikvikter')));
+  data.psych=sos([['SV','A01A','19','Kort',2.469,400000,27,'KPP']],'Psykiatri');
+  data.psychSheet='Blad1';
+  const result=analyze(data,defaults);
+  assert.deepEqual(result.issues.filter(x=>x.startsWith('100 %')),[]);
+  const a=result.rows.full[0];
+  assert.deepEqual(a.fields.slice(6),['1000','2,469','27','400000','31311']);
+  assert.equal(a.refs.weight.file,'klinikvikter-Psykiatri.xlsx');
+  assert.ok(result.notes.some(n=>n.includes('100 % · A01A')));
+  // 35 % har kvar somatikvikten och påverkas inte
+  assert.equal(result.rows.reduced[0].fields[7],'1,235');
+});
+
+test('codes without weight get price 0 even when the price cell is empty', () => {
+  const data=inputs();
+  data.main.book.Sheets['Full 2025'].B4={t:'s',v:''};
+  const result=analyze(data,defaults);
+  assert.deepEqual(result.issues,[]);
+  assert.deepEqual(result.rows.full[2].fields.slice(6),['0','0','0','0','31311']);
 });
