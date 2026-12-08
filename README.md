@@ -63,12 +63,13 @@ Bevara `.env` och `storage/`. Om PHP-FPM använder OPcache utan tidskontroll, la
 
 ### DRG-prislistor → SKV
 
-1. Välj ordinarie Excel-prislista, ögonprislista och DRG-textlista. Lägg vid behov till Socialstyrelsens prospektiva klinikvikter för psykiatri.
-2. Kontrollera årgång, flikar, konton och avrundningsregler.
-3. Granska raderna och jämför vid behov med befintliga SKV-filer.
-4. Bekräfta granskningen och spara respektive SKV-fil.
+1. Välj ordinarie prislista (flikar för 100 % och 35 %), ögonprislistan och Socialstyrelsens prospektiva klinikvikter (somatik) för året.
+2. Lägg vid behov till Socialstyrelsens DRG-texter (fullständiga namn). Lägg till klinikvikterna för psykiatri och välj prisfliken för psykiatri om en psykiatri-SKV behövs.
+3. Kontrollera årgång, flikar, konton och avrundningsregler.
+4. Granska raderna och jämför vid behov med befintliga SKV-filer.
+5. Bekräfta granskningen och spara respektive SKV-fil.
 
-Psykiatri-SKV:n tar vikt och ytterfallsgränser från klinikvikterna. Priset räknas som psykiatrivikten × avtalets pris per viktpoäng för samma DRG-kod (avtalets pris / avtalets vikt). Koder som saknas i avtalet blockerar export.
+Samma princip som det gamla makrot i `drgCOSMICfiler_XMLoSKV.xlsm`. Socialstyrelsens klinikvikter styr kodurval, vikt, ytterfallsgränser och vårdform (SV/OV → konto). Priset läses färdigt ur prislistans kolumn Pris och räknas inte om. Om prislistan har en Vikt-kolumn måste den stämma med Socialstyrelsens vikt, annars stoppas exporten. En viktad kod som saknar pris stoppar också exporten. Koder som Socialstyrelsen inte ger någon vikt får 0. Benämningen är det fullständiga DRG-namnet från Socialstyrelsens DRG-texter. Saknas filen för året, eller koden i den, används klinikvikternas DRG-korttext.
 
 Excel måste ha sparat aktuella formelresultat. Appen kör inte makron och räknar inte om Excel-formler. Exporten använder Windows-1252, semikolon och vald radslutsvariant. Fel i underlaget blockerar export.
 
@@ -105,7 +106,7 @@ GitHub Actions kör kontrollerna på PHP 8.3 och 8.4. Produktionsimport ska äve
 
 - `routes/web.php` och `resources/views/drg.blade.php`: Laravel-sida.
 - `resources/js/` och `resources/css/`: React-gränssnitt och stil.
-- `lib/drg.mjs`: DRG-regler och SKV-export, inklusive psykiatri från klinikvikter.
+- `lib/drg.mjs`: DRG-regler och SKV-export (klinikvikter + prislista + DRG-texter).
 - `lib/terminology.mjs`: ICD-10/KVÅ-ändringsfiler och Cosmic-XML-export.
 - `public/build/`: genereras av Vite, ska finnas på servern.
 - `composer.lock` och `pnpm-lock.yaml`: låsta beroenden för reproducerbar installation.

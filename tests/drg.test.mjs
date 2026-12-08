@@ -1,43 +1,95 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as XLSX from 'xlsx';
-import { analyze, defaults, readBook, serialize, encode1252, parseSKV, compare } from '../lib/drg.mjs';
+import { analyze, candidates, defaults, readBook, serialize, encode1252, parseSKV, compare } from '../lib/drg.mjs';
 
-function book(sheets) {
+function book(sheets, name = 'syntetiskt.xlsx') {
   const wb = XLSX.utils.book_new();
-  for (const [name, rows] of Object.entries(sheets)) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name);
-  return readBook(XLSX.write(wb, {type:'buffer', bookType:'xlsx'}), 'syntetiskt.xlsx');
+  for (const [sheet, rows] of Object.entries(sheets)) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), sheet);
+  return readBook(XLSX.write(wb, {type:'buffer', bookType:'xlsx'}), name);
+}
+// Samma uppställning som Socialstyrelsens prospektiva klinikvikter
+const sosHeader = ['Typ','DRG','MDC','DRG-korttexten','Vikt 2025','Kostnads-ytterfallsgräns','Vårdtids-ytterfallsgräns','Beräkningsgrund'];
+function sos(rows, title = 'Somatik') {
+  return book({'Blad1':[[`Prospektiva klinikvikter, ${title}, NordDRG 2025`],['Beräknad på klinikvårdtillfällen enligt den nationella KPP-databasen för år 2023'],['Beräknad kostnad för vikten 1 är 75 996kr'],sosHeader,...rows]}, `klinikvikter-${title}.xlsx`);
 }
 function inputs() {
-  const header = ['DRG','Pris','Vikt','Vårdtidsgräns','Kostnadsgräns'];
+  const header = ['DRG','Pris','Vikt'];
   return {
-    main: book({'Full 2025':[header,['A01A',1000,1.2345,7,99999999],['A02A',200,0.2,4,500]],'35 2025':[header,['A01A',350,1.2345,1,10],['A02A',70,0.2,1,10]]}),
-    eye: book({'Eye 2025':[header,['A01A',900,1.2345,7,99999999],['A02A',150,0.2,4,500]]}),
-    text: book({'Text 2025':[['DRG','Text','Öppen/Sluten'],['A01A','Ögonåtgärd','Slutenvård'],['A02A','Besök','Öppenvård']]}),
-    fullSheet:'Full 2025', reducedSheet:'35 2025', eyeSheet:'Eye 2025', textSheet:'Text 2025'
+    main: book({'Full 2025':[header,['A01A',1000,1.2345],['A02A',200,0.2],['Z40N',0,null]],'35 2025':[header,['A01A',350,1.2345],['A02A',70,0.2]]}),
+    eye: book({'Eye 2025':[header,['A01A',900,1.2345],['A02A',150,0.2]]}),
+    weights: sos([
+      ['SV','A01A','01','Ögonåtg\nK',1.2345,99999999,7,'KPP'],
+      ['OV','A02A','01','Besök O',0.2,500,null,'KPP'],
+      ['SV','Z40N','99','Ny huvuddiagnos',null,null,null,'Ges ingen vikt'],
+    ]),
+    text: book({'Text 2024':[['DRG','MDC','Text','Kort Text','Öppen/Sluten'],['A01A','01','Ögonåtgärd','Ögonåtg K','Slutenvård']]}),
+    fullSheet:'Full 2025', reducedSheet:'35 2025', eyeSheet:'Eye 2025', weightsSheet:'Blad1', textSheet:'Text 2024'
   };
 }
-test('three exports preserve prices, Swedish characters, rounding and inherited limits', () => {
+
+test('sheet detection separates price lists, clinic weights and DRG texts', () => {
+  const data = inputs();
+  assert.deepEqual(candidates(data.main,'price'), ['Full 2025','35 2025']);
+  assert.deepEqual(candidates(data.weights,'weights'), ['Blad1']);
+  assert.deepEqual(candidates(data.weights,'price'), []);
+  assert.deepEqual(candidates(data.main,'weights'), []);
+  assert.deepEqual(candidates(data.text,'text'), ['Text 2024']);
+});
+
+test('codes, weights and limits come from Socialstyrelsen; prices are read as-is from the price list', () => {
   const result = analyze(inputs(), defaults);
   assert.deepEqual(result.issues, []);
-  assert.equal(result.rows.full[0].fields[7], '1,235');
+  const [a, b, z] = result.rows.full;
+  assert.deepEqual(a.fields, ['A01A','Ögonåtgärd','1997-01-01','','2025-01-01','','1000','1,235','7','9999999','31311']);
+  assert.equal(a.refs.price.sheet, 'Full 2025');
+  assert.equal(a.refs.weight.file, 'klinikvikter-Somatik.xlsx');
+  assert.equal(a.refs.days.cell, 'G5');
+  // Fullständigt namn saknas → Socialstyrelsens korttext, utan radbrytning
+  assert.equal(b.name, 'Besök O');
+  assert.equal(b.refs.text.file, 'klinikvikter-Somatik.xlsx');
+  assert.deepEqual(b.fields.slice(6), ['200','0,2','0','0','31111']);
+  // Ingen vikt från Socialstyrelsen → nollor
+  assert.deepEqual(z.fields.slice(6), ['0','0','0','0','31311']);
   assert.equal(result.rows.reduced[0].fields[6], '350');
-  assert.deepEqual(result.rows.reduced[0].fields.slice(8,11), ['7','9999999','31311']);
-  assert.deepEqual(result.rows.eye[1].fields.slice(8,11), ['0','0','31111']);
+  assert.deepEqual(result.rows.reduced[0].fields.slice(8), ['7','9999999','31311']);
+  assert.ok(result.notes.some(n => n.includes('DRG-texterna gäller 2024')));
   for (const rows of Object.values(result.rows)) {
     const bytes = encode1252(serialize(rows, defaults));
     const parsed = parseSKV(bytes);
     assert.equal(parsed.get('A01A')[1], 'Ögonåtgärd');
-    assert.deepEqual(compare(rows, parsed), {same:2,added:[],removed:[],changes:[]});
+    assert.deepEqual(compare(rows, parsed), {same:3,added:[],removed:[],changes:[]});
     assert.ok(new TextDecoder('windows-1252').decode(bytes).endsWith(';\r\n'));
   }
 });
-test('invalid rules and missing terminology block export', () => {
-  assert.ok(analyze(inputs(), {...defaults,start:'2025-02-30'}).issues.length);
+
+test('without a DRG text file every name is the Socialstyrelsen short text', () => {
   const data = inputs();
-  data.text = book({'Text 2025':[['DRG','Text','Öppen/Sluten'],['A02A','Besök','Öppenvård']]});
-  assert.ok(analyze(data,defaults).issues.some(x=>x.includes('saknas i DRG-textlistan')));
+  delete data.text; delete data.textSheet;
+  const result = analyze(data, defaults);
+  assert.deepEqual(result.issues, []);
+  assert.equal(result.rows.full[0].name, 'Ögonåtg K');
+  assert.ok(result.notes.some(n => n.includes('Ingen fil med DRG-texter')));
 });
+
+test('price list weight must match Socialstyrelsen and every weighted code needs a price', () => {
+  const data = inputs();
+  data.main.book.Sheets['Full 2025'].C2.v = 1.3;
+  assert.ok(analyze(data, defaults).issues.some(x => x.includes('stämmer inte med Socialstyrelsens vikt')));
+  const missing = inputs();
+  missing.eye = book({'Eye 2025':[['DRG','Pris'],['A01A',900]]});
+  assert.ok(analyze(missing, defaults).issues.some(x => x.startsWith('Ögon · A02A') && x.includes('saknas i prislistan')));
+  const extra = inputs();
+  extra.main.book.Sheets['Full 2025'] = XLSX.utils.aoa_to_sheet([['DRG','Pris'],['A01A',1000],['A02A',200],['Q99Q',5]]);
+  assert.ok(analyze(extra, defaults).notes.some(n => n.includes('Q99Q')));
+});
+
+test('invalid rules and wrong year block export', () => {
+  assert.ok(analyze(inputs(), {...defaults,start:'2025-02-30'}).issues.length);
+  const issues = analyze(inputs(), {...defaults,year:2026}).issues;
+  assert.ok(issues.some(x => x.includes('viktkolumnen')));
+});
+
 test('unsupported characters and duplicate reference codes are rejected', () => {
   assert.throws(()=>encode1252('😀'), /Windows-1252/);
   const rows = analyze(inputs(), defaults).rows.full;
@@ -52,73 +104,39 @@ test('fractional prices round to whole kronor and retain original source values'
     assert.deepEqual(result.issues,[]);
     assert.equal(result.rows.full[0].fields[6],expected);
     assert.equal(result.rows.full[0].refs.price.value,price);
-    assert.deepEqual(result.counts.full,{read:2,valid:2,rejected:0});
+    assert.deepEqual(result.counts.full,{read:3,valid:3,rejected:0});
   }
 });
 
-test('invalid rows do not create false differences between source code sets', () => {
-  const data=inputs();
-  data.main.book.Sheets['Full 2025'].B2.v=-1;
-  const result=analyze(data,defaults);
-  assert.deepEqual(result.counts.full,{read:2,valid:1,rejected:1});
-  assert.ok(!result.notes.some(n=>n.includes('annat kodurval')));
-});
-
-test('reads all 1468 source codes without a print-page or preview limit', () => {
-  const codes=Array.from({length:1468},(_,i)=>`${String.fromCharCode(65+Math.floor(i/100))}${String(i%100).padStart(2,'0')}A`);
-  const header=['DRG','Pris','Vikt','Vårdtidsgräns','Kostnadsgräns'];
-  const prices=[header,...codes.map(code=>[code,334229.76,1,7,500])];
-  const data={main:book({'Full 2025':prices,'35 2025':prices}),eye:book({'Eye 2025':prices}),text:book({'Text 2025':[['DRG','Text','Öppen/Sluten'],...codes.map(code=>[code,'Benämning','Slutenvård'])]}),fullSheet:'Full 2025',reducedSheet:'35 2025',eyeSheet:'Eye 2025',textSheet:'Text 2025'};
+test('reads all 1471 clinic-weight codes without a print-page or preview limit', () => {
+  const codes=Array.from({length:1471},(_,i)=>`${String.fromCharCode(65+Math.floor(i/100))}${String(i%100).padStart(2,'0')}A`);
+  const prices=[['DRG','Pris'],...codes.map(code=>[code,334229.76])];
+  const data={main:book({'Full 2025':prices,'35 2025':prices}),eye:book({'Eye 2025':prices}),weights:sos(codes.map(code=>['SV',code,'01','Kort',1,500,7,'KPP'])),fullSheet:'Full 2025',reducedSheet:'35 2025',eyeSheet:'Eye 2025',weightsSheet:'Blad1'};
   const result=analyze(data,defaults);
   assert.deepEqual(result.issues,[]);
   for(const id of ['full','reduced','eye']) {
-    assert.equal(result.rows[id].length,1468);
-    assert.equal(parseSKV(encode1252(serialize(result.rows[id],defaults))).size,1468);
+    assert.equal(result.rows[id].length,1471);
+    assert.equal(parseSKV(encode1252(serialize(result.rows[id],defaults))).size,1471);
   }
 });
 
-test('only an existing code with empty text uses price text; care stays authoritative', () => {
+test('optional psychiatry export uses psychiatry clinic weights and its own price sheet without calculation', () => {
   const data=inputs();
-  const prices=name=>[['DRG','Pris','Vikt','Vårdtidsgräns','Kostnadsgräns','DRG-korttexten','Typ'],['C12O',123.5,1,7,500,name,'SV']];
-  data.main=book({'Full 2025':prices('Ordinarie text'),'35 2025':prices('Reducerad text')});
-  data.eye=book({'Eye 2025':prices('Ögontext')});
-  assert.ok(analyze(data,defaults).issues.some(r=>r.includes('justeras manuellt')));
-  for(const empty of [null,'','   ']) {
-    data.text=book({'Text 2025':[['DRG','Text','Öppen/Sluten'],['C12O',empty,'Öppenvård']]});
-    const result=analyze(data,defaults);
-    assert.deepEqual(result.issues,[]);
-    for(const [id,name] of [['full','Ordinarie text'],['reduced','Reducerad text'],['eye','Ögontext']]) {
-      const row=result.rows[id][0];
-      assert.equal(row.fields[1],name);
-      assert.equal(row.fields[10],'31111');
-      assert.equal(row.refs.text.cell,'F2');
-      assert.equal(row.refs.care.sheet,'Text 2025');
-      assert.ok(row.reasons.some(r=>r.includes('Benämningen är tom')));
-    }
-  }
-  data.text.book.Sheets['Text 2025'].B2.v='Officiell text';
-  assert.equal(analyze(data,defaults).rows.eye[0].name,'Officiell text');
-  data.text.book.Sheets['Text 2025'].C2.v='okänd';
-  assert.ok(analyze(data,defaults).issues.some(r=>r.includes('Öppen/Sluten')));
-});
-
-test('optional psychiatry export: weights and limits from clinic weights, price per weight point from the agreement', () => {
-  const data=inputs();
-  // Samma struktur som Socialstyrelsens prospektiva klinikvikter
-  data.psych=book({'Blad1':[['Prospektiva klinikvikter, Psykiatri, NordDRG 2025'],['Beräknad kostnad för vikten 1 är 75 996kr'],[],['Typ','DRG','MDC','DRG-korttexten','Vikt 2025','Kostnads-ytterfallsgräns','Vårdtids-ytterfallsgräns','Beräkningsgrund'],['SV','A01A','19','Kort',2.469,400000,27,'KPP'],['OV','A02A','19','Kort O',0.05,10647,null,'KPP']]});
+  data.main.book.Sheets['Psyk 2025']=XLSX.utils.aoa_to_sheet([['DRG','Pris','Vikt'],['A01A',187636,2.469],['A02A',3800,0.05]]);
+  data.main.book.SheetNames.push('Psyk 2025');
+  data.psych=sos([['SV','A01A','19','Kort',2.469,400000,27,'KPP'],['OV','A02A','19','Kort O',0.05,10647,null,'KPP']],'Psykiatri');
   data.psychSheet='Blad1';
-  assert.deepEqual(analyze(inputs(),defaults).rows.psych,undefined);
+  assert.equal(analyze(inputs(),defaults).rows.psych,undefined);
+  assert.ok(analyze(data,defaults).issues.some(x=>x.includes('välj både')));
+  data.psychPriceSheet='Psyk 2025';
   const result=analyze(data,defaults);
   assert.deepEqual(result.issues,[]);
   const [a,b]=result.rows.psych;
-  // 1000 kr / vikt 1,2345 i 100 %-fliken × psykiatrivikt 2,469 = 2000 kr
-  assert.deepEqual(a.fields.slice(6,11),['2000','2,469','27','400000','31311']);
-  assert.deepEqual(b.fields.slice(6,11),['50','0,05','0','0','31111']);
-  assert.equal(a.refs.price.sheet,'Full 2025');
-  assert.equal(a.refs.weight.cell,'E5');
-  assert.ok(a.reasons.some(r=>r.startsWith('Psykiatri: pris')));
-  assert.ok(new TextDecoder('windows-1252').decode(encode1252(serialize(result.rows.psych,defaults))).startsWith('A01A;Ögonåtgärd;1997-01-01;;2025-01-01;;2000;2,469;27;400000;31311;\r\n'));
-  // Kod som saknas i 100 %-fliken stoppar exporten
-  data.psych.book.Sheets.Blad1.B6.v='Z99Z';
-  assert.ok(analyze(data,defaults).issues.some(r=>r.includes('Z99Z')));
+  assert.deepEqual(a.fields.slice(6),['187636','2,469','27','400000','31311']);
+  assert.deepEqual(b.fields.slice(6),['3800','0,05','0','0','31111']);
+  assert.equal(a.refs.price.sheet,'Psyk 2025');
+  assert.equal(a.refs.weight.file,'klinikvikter-Psykiatri.xlsx');
+  // Fel prisflik (somatikvikter) upptäcks via viktkontrollen
+  data.psychPriceSheet='Full 2025';
+  assert.ok(analyze(data,defaults).issues.some(x=>x.startsWith('Psykiatri · A01A')&&x.includes('stämmer inte')));
 });
