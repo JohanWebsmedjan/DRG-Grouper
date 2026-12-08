@@ -41,3 +41,14 @@
   .brand { min-width: 0; }
   .local { font-size: 12px; }
 }
+/* Lägesval DRG / terminologi, fillista och fyra underlag */
+.mode-nav{margin-top:20px!important;gap:6px!important;background:#edf2f8!important;padding:4px!important;border-radius:9px!important;height:auto!important;width:fit-content!important;max-width:100%}
+.mode-nav [data-slot=tabs-trigger]{padding:9px 16px;border-radius:7px;font-size:15px;box-shadow:none}
+.mode-nav [data-active]{background:#fff!important;color:#285ed3!important;box-shadow:0 1px 3px #18335922!important}
+.uploads{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.export-grid{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.file-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}
+.file-list li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:8px;border-top:1px solid #dce3ed;overflow-wrap:anywhere;font-size:14px}
+.link-button{background:none;border:0;padding:2px 4px;margin-left:auto;color:#53647c;display:inline-flex;align-items:center}
+.link-button:hover{color:#b32635}
+@media(max-width:600px){.mode-nav{width:100%!important}.mode-nav [data-slot=tabs-trigger]{flex:1;padding:9px 8px;font-size:14px}}

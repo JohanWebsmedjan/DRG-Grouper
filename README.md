@@ -61,12 +61,23 @@ Bevara `.env` och `storage/`. Om PHP-FPM använder OPcache utan tidskontroll, la
 
 ## Användning
 
-1. Välj ordinarie Excel-prislista, ögonprislista och DRG-textlista.
+### DRG-prislistor → SKV
+
+1. Välj ordinarie Excel-prislista, ögonprislista och DRG-textlista. Lägg vid behov till Socialstyrelsens prospektiva klinikvikter för psykiatri.
 2. Kontrollera årgång, flikar, konton och avrundningsregler.
 3. Granska raderna och jämför vid behov med befintliga SKV-filer.
 4. Bekräfta granskningen och spara respektive SKV-fil.
 
+Psykiatri-SKV:n tar vikt och ytterfallsgränser från klinikvikterna. Priset räknas som psykiatrivikten × avtalets pris per viktpoäng för samma DRG-kod (avtalets pris / avtalets vikt). Koder som saknas i avtalet blockerar export.
+
 Excel måste ha sparat aktuella formelresultat. Appen kör inte makron och räknar inte om Excel-formler. Exporten använder Windows-1252, semikolon och vald radslutsvariant. Fel i underlaget blockerar export.
+
+### ICD-10 och KVÅ → Cosmic XML
+
+1. Välj fliken ICD-10 & KVÅ → XML och läs in eHälsomyndighetens ändringsfiler (Excel) för ICD-10-SE och KVÅ (KM och KK kan läsas in samtidigt).
+2. Ange året ändringarna gäller från. Nya koder får alltid giltig från 1 januari det året och aldrig tidigare. Inaktiverade koder får giltig till 31 december året innan.
+3. Granska nya, inaktiverade och ändrade titlar. Kapitel, kategorier och grupper utan registrerbar kod hoppas över men kan väljas in manuellt.
+4. Bekräfta granskningen och spara `ICD10_Terminology.xml` respektive `KVÅ_Terminology.xml` (ISO-8859-1, CRLF).
 
 ## Data och åtkomst
 
@@ -86,7 +97,7 @@ pnpm build
 php artisan test
 ```
 
-DRG-testerna kontrollerar exportregler, avrundning, teckenkodning och felaktigt underlag med syntetiska Excel-filer. Laravel-testerna kontrollerar att sidan laddar de byggda tillgångarna, att hälsokontrollen fungerar och att okända rutter inte exponeras. Testerna anropar Laravel direkt utan att starta en lyssnande webbserver.
+DRG- och terminologitesterna kontrollerar exportregler, avrundning, teckenkodning och felaktigt underlag med syntetiska Excel-filer. Laravel-testerna kontrollerar att sidan laddar de byggda tillgångarna, att hälsokontrollen fungerar och att okända rutter inte exponeras. Testerna anropar Laravel direkt utan att starta en lyssnande webbserver.
 
 GitHub Actions kör kontrollerna på PHP 8.3 och 8.4. Produktionsimport ska även kontrolleras mot verksamhetens godkända referensfiler.
 
@@ -94,6 +105,7 @@ GitHub Actions kör kontrollerna på PHP 8.3 och 8.4. Produktionsimport ska äve
 
 - `routes/web.php` och `resources/views/drg.blade.php`: Laravel-sida.
 - `resources/js/` och `resources/css/`: React-gränssnitt och stil.
-- `lib/drg.mjs`: DRG-regler och SKV-export.
+- `lib/drg.mjs`: DRG-regler och SKV-export, inklusive psykiatri från klinikvikter.
+- `lib/terminology.mjs`: ICD-10/KVÅ-ändringsfiler och Cosmic-XML-export.
 - `public/build/`: genereras av Vite, ska finnas på servern.
 - `composer.lock` och `pnpm-lock.yaml`: låsta beroenden för reproducerbar installation.

@@ -101,3 +101,24 @@ test('only an existing code with empty text uses price text; care stays authorit
   data.text.book.Sheets['Text 2025'].C2.v='okänd';
   assert.ok(analyze(data,defaults).issues.some(r=>r.includes('Öppen/Sluten')));
 });
+
+test('optional psychiatry export: weights and limits from clinic weights, price per weight point from the agreement', () => {
+  const data=inputs();
+  // Samma struktur som Socialstyrelsens prospektiva klinikvikter
+  data.psych=book({'Blad1':[['Prospektiva klinikvikter, Psykiatri, NordDRG 2025'],['Beräknad kostnad för vikten 1 är 75 996kr'],[],['Typ','DRG','MDC','DRG-korttexten','Vikt 2025','Kostnads-ytterfallsgräns','Vårdtids-ytterfallsgräns','Beräkningsgrund'],['SV','A01A','19','Kort',2.469,400000,27,'KPP'],['OV','A02A','19','Kort O',0.05,10647,null,'KPP']]});
+  data.psychSheet='Blad1';
+  assert.deepEqual(analyze(inputs(),defaults).rows.psych,undefined);
+  const result=analyze(data,defaults);
+  assert.deepEqual(result.issues,[]);
+  const [a,b]=result.rows.psych;
+  // 1000 kr / vikt 1,2345 i 100 %-fliken × psykiatrivikt 2,469 = 2000 kr
+  assert.deepEqual(a.fields.slice(6,11),['2000','2,469','27','400000','31311']);
+  assert.deepEqual(b.fields.slice(6,11),['50','0,05','0','0','31111']);
+  assert.equal(a.refs.price.sheet,'Full 2025');
+  assert.equal(a.refs.weight.cell,'E5');
+  assert.ok(a.reasons.some(r=>r.startsWith('Psykiatri: pris')));
+  assert.ok(new TextDecoder('windows-1252').decode(encode1252(serialize(result.rows.psych,defaults))).startsWith('A01A;Ögonåtgärd;1997-01-01;;2025-01-01;;2000;2,469;27;400000;31311;\r\n'));
+  // Kod som saknas i 100 %-fliken stoppar exporten
+  data.psych.book.Sheets.Blad1.B6.v='Z99Z';
+  assert.ok(analyze(data,defaults).issues.some(r=>r.includes('Z99Z')));
+});
