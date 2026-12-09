@@ -82,7 +82,9 @@ Excel måste ha sparat aktuella formelresultat. Appen kör inte makron och räkn
 
 ### Att kontrollera senare
 
-- DRG-korttexten från klinikvikterna, som används när fullständigt namn saknas, slutar ofta på K, U eller O (komplicerat, okomplicerat, öppenvård), till exempel ”Stor op för högt ögontryck O”. Den skrivs i dag som Socialstyrelsen har den. Bestäm om bokstaven ska tas bort eller skrivas ut.
+- Använd alltid den senaste DRG-textfilen från Socialstyrelsen (www.socialstyrelsen.se → Klassifikationer och koder → DRG). För 2027 är det `drg-text-till-norddrg-2026.xlsx` tills 2027 års fil publiceras. 2025 års fil skulle återställa 8 namn som ändrades 2026 (H64E, H64O, O25N, O25O, O27N, O27O, Q40N, X15O).
+- Med 2026 års DRG-texter saknar 7 nya koder för 2027 fullständigt namn och får klinikvikternas DRG-korttext: L27C, L27E, L27O och Z84N, Z84O (nya DRG enligt Socialstyrelsens beslut om logikändringar 2027), samt X13N och Y14Z. Korttexten kan sluta på K, U eller O (komplicerat, okomplicerat, öppenvård), till exempel ”Sköld- och bisköldkörtelop K”. Bestäm om bokstaven ska skrivas ut, eller läs in 2027 års DRG-texter när de finns.
+- Y14O (Sjuksköterskekontakt på distans) finns 2026 men inte i klinikvikterna 2027; Y14Z (Ssk på distans) tillkommer. Z72N och Z72O utgick 2016 och återinfördes 2026 med ny betydelse, ”Ej grupperbar i NordDRG”. Kontrollera att COSMIC får det nya namnet.
 - Prislistan 2027 har 8 vikter med fyra decimaler (till exempel A08A 11,0415). Med standardregeln tre decimaler skrivs de som 11,042. Välj fyra decimaler under Regler om COSMIC ska få samma vikt som prislistan.
 
 ## Data och åtkomst
