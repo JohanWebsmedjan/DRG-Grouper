@@ -104,7 +104,7 @@ test('fractional prices round to whole kronor and retain original source values'
     assert.deepEqual(result.issues,[]);
     assert.equal(result.rows.full[0].fields[6],expected);
     assert.equal(result.rows.full[0].refs.price.value,price);
-    assert.deepEqual(result.counts.full,{read:3,valid:3,rejected:0});
+    assert.deepEqual(result.counts.full,{read:3,valid:3,rejected:0,ended:0});
   }
 });
 
@@ -163,4 +163,28 @@ test('codes without weight get price 0 even when the price cell is empty', () =>
   const result=analyze(data,defaults);
   assert.deepEqual(result.issues,[]);
   assert.deepEqual(result.rows.full[2].fields.slice(6),['0','0','0','0','31311']);
+});
+
+test('codes in last year\'s SKV that are missing from the new clinic weights end on 31 December', () => {
+  const prevText = [
+    'A01A;Ögonåtgärd;1997-01-01;;2024-01-01;;900;1,200;7;9999999;31311;',
+    'Y14O;Ssk på distans;1997-01-01;;2024-01-01;;500;0,010;0;0;31111;',
+    'B02N;Gammal kod;1997-01-01;2010-12-31;2010-01-01;2010-12-31;1;0,001;0;0;31311;',
+  ].join('\r\n') + '\r\n';
+  const map = parseSKV(encode1252(prevText));
+  const result = analyze({...inputs(), previous:{full:{name:'DRGversion_2024.skv', map}}}, defaults);
+  assert.deepEqual(result.issues, []);
+  const y = result.rows.full.find(r => r.code === 'Y14O');
+  assert.deepEqual(y.fields, ['Y14O','Ssk på distans','1997-01-01','2024-12-31','2024-01-01','2024-12-31','500','0,010','0','0','31111']);
+  assert.equal(y.ended, true);
+  assert.equal(y.care, 'Öppenvård');
+  assert.equal(y.refs.prev.cell, 'rad 2');
+  // Redan avslutade koder skrivs inte igen och andra varianter påverkas inte
+  assert.ok(!result.rows.full.some(r => r.code === 'B02N'));
+  assert.ok(!result.rows.reduced.some(r => r.code === 'Y14O'));
+  assert.equal(result.counts.full.ended, 1);
+  assert.equal(result.counts.full.rejected, 0);
+  assert.ok(result.notes.some(n => n.includes('avslutas 2024-12-31: Y14O')));
+  const line = serialize(result.rows.full, defaults).split('\r\n').find(l => l.startsWith('Y14O'));
+  assert.equal(line, 'Y14O;Ssk på distans;1997-01-01;2024-12-31;2024-01-01;2024-12-31;500;0,010;0;0;31111;');
 });

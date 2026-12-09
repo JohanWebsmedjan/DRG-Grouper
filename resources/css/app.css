@@ -52,3 +52,5 @@
 .link-button{background:none;border:0;padding:2px 4px;margin-left:auto;color:#53647c;display:inline-flex;align-items:center}
 .link-button:hover{color:#b32635}
 @media(max-width:600px){.mode-nav{width:100%!important}.mode-nav [data-slot=tabs-trigger]{flex:1;padding:9px 8px;font-size:14px}}
+.upload.wide{grid-column:1/-1}
+.pill.ended{margin-left:6px;background:#fff4e5;border-color:#f0c98a;color:#8a4b00}
